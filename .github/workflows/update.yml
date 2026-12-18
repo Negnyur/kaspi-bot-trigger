@@ -1,0 +1,35 @@
+name: Kaspi price and order sync
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kaspi-price-inventory-sync
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    steps:
+      - name: Run combined production sync
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::error::Missing CRON_SECRET repository secret"
+            exit 1
+          fi
+          response="$(curl --fail --silent --show-error --max-time 540 \
+            --header "X-Cron-Token: $CRON_SECRET" \
+            "https://kaspi-bot-nega.fly.dev/cron/update-prices")"
+          printf '%s\n' "$response"
+          if [[ "$response" =~ \"last_error\"[[:space:]]*:[[:space:]]*null ]] && \
+             [[ ! "$response" =~ \"ok\"[[:space:]]*:[[:space:]]*false ]]; then
+            exit 0
+          fi
+          echo "The application returned an error in its sync result." >&2
+          exit 1
